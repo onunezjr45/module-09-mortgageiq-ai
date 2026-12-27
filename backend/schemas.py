@@ -6,6 +6,18 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 Stage = Literal["new", "processing", "review", "closed", "withdrawn"]
 Purpose = Literal["purchase", "refinance"]
 
+class RootView(BaseModel):
+    application: str
+    status: Literal["running"]
+    docs: str
+
+class HealthView(BaseModel):
+    status: Literal["ok", "degraded"]
+    database: str
+    chromadb: str
+    ollama: str
+    model: str
+
 class Credentials(BaseModel):
     username: str = Field(min_length=3, max_length=40, pattern=r"^[a-zA-Z0-9_]+$")
     password: str = Field(min_length=12, max_length=128)
