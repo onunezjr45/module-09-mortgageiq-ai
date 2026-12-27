@@ -2,7 +2,9 @@
 from streamlit.testing.v1 import AppTest
 from unittest.mock import patch
 from pathlib import Path
-from api_client import Client
+from api_client import Client, APIError
+import requests
+import pytest
 
 def fake_request(self, method, path, payload=None):
     if path == "/auth/login":
@@ -83,3 +85,48 @@ def test_follow_up_create_in_ui():
         assert not at.exception
         assert calls[0]["borrower_id"] == 1 and calls[0]["title"] == "Demo callback"
         assert any(b.label == "Mark complete" for b in at.button)
+
+
+@pytest.mark.parametrize("error,message", [
+    (requests.ConnectionError("offline"), "Backend unavailable"),
+    (requests.Timeout("slow model"), "Request timed out"),
+])
+def test_adapter_network_failures(error, message):
+    """Expected network problems become readable messages, not raw stack traces."""
+    with patch("api_client.requests.request", side_effect=error):
+        with pytest.raises(APIError, match=message):
+            Client("http://backend:8000").request("GET", "/health")
+
+@pytest.mark.parametrize("status,message", [
+    (401, "Invalid credentials"), (422, "Check the input fields"),
+    (503, "Knowledge service unavailable"),
+])
+def test_adapter_http_failures(status, message):
+    """HTTP errors remain safe even if an upstream service returns non-JSON."""
+    response = requests.Response()
+    response.status_code = status
+    response._content = b"<html>Internal error details</html>"
+    with patch("api_client.requests.request", return_value=response):
+        with pytest.raises(APIError, match=message):
+            Client("http://backend:8000").request("POST", "/test")
+
+def test_invalid_login_visible_in_ui():
+    """A rejected login does not crash Streamlit or create an authenticated session."""
+    with patch.object(Client, "request", side_effect=APIError("401: Invalid credentials.")):
+        at = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+        at.text_input[0].set_value("demo")
+        at.text_input[1].set_value("Synthetic_wrong_password")
+        next(b for b in at.button if b.label == "Sign in").click().run()
+        assert not at.exception
+        assert any("Invalid credentials" in e.value for e in at.error)
+        with pytest.raises(KeyError):
+            _ = at.session_state["token"]
+
+def test_backend_offline_visible_in_ui():
+    """Dashboard shows backend failure without an uncaught exception."""
+    with patch.object(Client, "request", side_effect=APIError("Backend unavailable. Check Docker.")):
+        at = AppTest.from_file(str(Path(__file__).with_name("app.py")))
+        at.session_state["token"] = "synthetic-test-token"
+        at.run()
+        assert not at.exception
+        assert any("Backend unavailable" in e.value for e in at.error)
