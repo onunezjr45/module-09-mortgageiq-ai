@@ -50,7 +50,7 @@ curl.exe -i http://localhost:8002/health
 ```
 
 Open http://localhost:8502 (UI) and http://localhost:8002/docs (Swagger).
-Register a new demo account with a unique username and a unique password of at least 12 characters; sign in. Create a fictional borrower alias, add a hypothetical loan, and update its stage. View the CRM Overview metrics and stage cards, search the Contacts directory, and schedule a fictional callback in Follow-ups. Mark it complete and verify it remains saved on refresh. Then open Calculator. In Knowledge assistant, click Index educational references, wait for completion, and ask: "What is the principal of a loan?" Expand retrieved passages. If the small LLM fails citation validation, the app refuses rather than fabricating a citation; inspect the evidence. Try an unrelated question and review the outcome.
+Register a new demo account with a unique username and a unique password of at least 12 characters; sign in. Create a fictional borrower alias, add a hypothetical loan, and update its stage. View the CRM Overview metrics and stage cards, search the Contacts directory, and schedule a fictional callback in Follow-ups. Mark it complete and verify it remains saved on refresh. Then open Calculator. In Knowledge assistant, click Index educational references, wait for completion, and ask: "What is the principal of a loan?" Expand retrieved passages. If the small LLM fails citation validation, the app refuses rather than fabricating a citation; inspect the evidence. Try “What is an FHA loan?” and check for 07_fha_loans.txt. The expanded reference corpus also covers VA, USDA and conventional loans, with official source links in each program note. These are educational summaries, not up-to-date underwriting rules or individual eligibility advice. Re-index after changing versions. Try an unrelated question and review the outcome.
 
 ## API
 | Method | Endpoint | Auth |
@@ -110,7 +110,7 @@ Named volumes are preserved. Do not use -v unless you deliberately want to erase
 |---|---|
 | Technical completeness (25) | 20 endpoints, four related SQLAlchemy tables, JWT, Pydantic, Compose |
 | Code quality (15) | modular Python code, validation, tests and CI |
-| AI integration (20) | local RAG, six original text files/18 chunks, citations and guardrails |
+| AI integration (20) | local RAG, ten reference text files/22 chunks, citations and guardrails |
 | UX (15) | sign-in, searchable contacts, pipeline and follow-up management, charts, calculator, reference chat |
 | Documentation (15) | README, architecture, proposal, requirements, .env.example |
 | Presentation (10) | [five-minute demo guide](PRESENTATION.md) |
