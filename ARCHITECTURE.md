@@ -1,18 +1,67 @@
-# Architecture
+# MortgageIQ AI — Architecture Workshop
+
+## Architecture
+
+MortgageIQ AI uses three Docker Compose services on one private application network. ChromaDB is embedded in the FastAPI backend; it is not a fourth service. The local Ollama model runs in its own container, not on the Windows host.
 
 ```mermaid
 flowchart LR
-    U[Browser] --> F[Streamlit :8501]
-    F -->|HTTP + JWT| B[FastAPI :8000]
-    B -->|SQLAlchemy| S[(SQLite volume)]
-    B --> E[Sentence Transformers]
-    E --> C[(ChromaDB cosine volume)]
-    B -->|grounded context| O[Ollama :11434]
-    O --> B
-    B --> F
+    U["Browser / user"] <-->|"HTTP :8502"| F
+    subgraph N["Docker Compose network"]
+      F["Streamlit frontend :8501"]
+      subgraph BE["FastAPI backend container :8000"]
+        B["API + JWT auth"]
+        E["Sentence Transformers"]
+        R["RAG orchestration"]
+        B --> E
+        E --> R
+        B <-->|"SQLAlchemy"| S["SQLite"]
+        R <-->|"vector search"| C["Embedded ChromaDB"]
+      end
+      O["Ollama :11434"]
+      F <-->|"HTTP + bearer JWT<br/>http://backend:8000"| B
+      R <-->|"HTTP /api/chat<br/>http://ollama:11434"| O
+    end
+    S --- V1[("backend_data volume")]
+    C --- V1
+    E --- V2[("embedding_cache volume")]
+    O --- V3[("model_data volume")]
 ```
 
-## Data model
+The browser accesses Streamlit at `http://localhost:8502`. Swagger and health checks are available at `http://localhost:8002/docs` and `http://localhost:8002/health`. Both host ports bind to loopback only. Ollama has no published host port.
+
+### RAG data flow
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant F as Streamlit
+    participant B as FastAPI
+    participant E as Sentence Transformers
+    participant C as ChromaDB (embedded)
+    participant O as Ollama
+    U->>F: Enter a mortgage education question
+    F->>B: POST /knowledge/ask + bearer JWT
+    B->>B: Validate JWT and Pydantic Ask
+    B->>E: Embed question
+    E-->>B: Normalized vector
+    B->>C: Retrieve up to 3 passages
+    C-->>B: Text, source metadata, cosine distances
+    B->>B: Filter by distance and build prompt
+    alt Relevant context exists
+      B->>O: POST /api/chat (system + context + question)
+      O-->>B: Generated text
+      B->>B: Validate citation labels and length
+    else No relevant context
+      B->>B: Return no-context fallback without generation
+    end
+    B-->>F: Answer, sources, confidence, warnings
+    F-->>U: Render answer and expandable evidence
+```
+
+Ingestion is separate: authenticated `POST /knowledge/index` loads the 10 bundled text files, splits them into 22 paragraph chunks, generates normalized embeddings, and upserts text and metadata to a content-fingerprinted persistent cosine-distance collection. No borrower or loan records are ingested. The confidence score describes retrieval strength, not factual certainty.
+
+### Database schema
 
 ```mermaid
 erDiagram
@@ -29,13 +78,6 @@ erDiagram
       int user_id FK
       string alias
     }
-    FOLLOW_UPS {
-      int id PK
-      int borrower_id FK
-      string title
-      date due_date
-      bool completed
-    }
     LOANS {
       int id PK
       int borrower_id FK
@@ -43,16 +85,99 @@ erDiagram
       string purpose
       string stage
     }
+    FOLLOW_UPS {
+      int id PK
+      int borrower_id FK
+      string title
+      date due_date
+      bool completed
+    }
 ```
 
-All loan and follow-up queries join through borrower ownership. The new follow_ups table is created on startup without altering existing borrower or loan tables. The UI stores its JWT in session state, never in a URL. Passwords are salted scrypt hashes, and JWT claims include expiry and issuer. The signing key is generated into the backend volume when no environment key is provided. SQLite enables foreign keys. No user data is included in retrieval or sent to the model: RAG searches only bundled general education notes. Account-scoped records are never embedded.
+| SQLAlchemy model / table | Field | SQLAlchemy type | Constraint or purpose |
+|---|---|---|---|
+| User / users | id | Integer | Primary key |
+| | username | String(40) | Unique, indexed, normalized to lowercase |
+| | password_hash | String(250) | Salted scrypt hash; never returned |
+| Borrower / borrowers | id | Integer | Primary key |
+| | user_id | Integer | Indexed FK → users.id |
+| | alias | String(80) | Fictional borrower name |
+| Loan / loans | id | Integer | Primary key |
+| | borrower_id | Integer | Indexed FK → borrowers.id |
+| | amount_dollars | Integer | Hypothetical principal; API validates 1,000–10,000,000 |
+| | purpose | String(20) | API allows purchase or refinance |
+| | stage | String(25) | API allows new, processing, review, closed or withdrawn |
+| FollowUp / follow_ups | id | Integer | Primary key |
+| | borrower_id | Integer | Indexed FK → borrowers.id |
+| | title | String(160) | Fictional follow-up description |
+| | due_date | Date | Task due date |
+| | completed | Boolean | Defaults to false |
 
-## HTTP contracts
-Public: GET /, GET /health, POST /auth/register, POST /auth/login.
-Authenticated: GET /me, GET/POST /borrowers, GET/POST /loans, PATCH/DELETE /loans/{id}, GET/POST /follow-ups, PATCH/DELETE /follow-ups/{id}, GET /dashboard, POST /calculator, POST /knowledge/index, GET /knowledge/stats, POST /knowledge/ask.
+One user owns zero or more borrowers. One borrower belongs to one user and can have zero or more loans and follow-ups. Loan and follow-up ownership is checked through the borrower join. Foreign keys are enabled in SQLite. All rows use the mapped non-nullable columns; primary keys are generated by the database. Application-level validation handles workflow values rather than implying database CHECK constraints exist.
 
-## Container topology
-Three services; Streamlit and FastAPI have loopback-only published ports, Ollama is internal. Named backend volume holds SQLite, signing key and ChromaDB; separate Hugging Face and Ollama volumes persist downloaded models. The model server attempts to provision the selected model automatically. The knowledge index is triggered via the UI and is idempotent for unchanged corpus content.
+### Docker Compose service plan
+
+| Service | Build / image | Network and startup | Named volumes |
+|---|---|---|---|
+| backend | `./backend/Dockerfile`, Python 3.11 slim | Internal :8000; host 127.0.0.1:8002; waits for Ollama's service health; HTTP health check | backend_data, embedding_cache |
+| frontend | `./frontend/Dockerfile`, Python 3.11 slim | Internal :8501; host 127.0.0.1:8502; starts after backend starts; Streamlit health check | None |
+| ollama | `ollama/ollama:latest` | Internal :11434; no host port; startup script pulls model if absent; health check uses ollama list | model_data |
+
+```mermaid
+flowchart TB
+    V1[("backend_data → /app/data")]
+    V1 --> SQL["mortgageiq.sqlite"]
+    V1 --> CH["chroma/ persistent embeddings"]
+    V1 --> KEY["jwt.key (if generated locally)"]
+    V2[("embedding_cache → /home/appuser/.cache/huggingface")]
+    V2 --> EMB["Downloaded embedding model"]
+    V3[("model_data → /root/.ollama")]
+    V3 --> MODEL["Downloaded llama3.2:1b model"]
+```
+
+Compose injects `API_URL=http://backend:8000`, `OLLAMA_URL=http://ollama:11434`, `DATA_DIR=/app/data`, `MODEL_NAME=llama3.2:1b`, `EMBEDDING_MODEL=all-MiniLM-L6-v2` and `MAX_DISTANCE=0.55` by default. Optional `JWT_SECRET` must be kept private; otherwise a persistent random signing key is generated. See `.env.example` for configurable values.
+
+Startup: `docker compose up --build -d`. Use `docker compose ps` and `GET /health` to confirm service/model availability. Container health does not guarantee successful generation on memory-constrained hardware. `docker compose down` preserves named volumes; do not use `-v` unless intentionally deleting data.
+
+## API endpoint design
+
+All requests use HTTP. Authenticated endpoints require `Authorization: Bearer <token>`. Request models and response models below refer to `backend/schemas.py`; typed path IDs are integer values. The two public status endpoints return JSON dictionaries without explicit Pydantic response models; DELETE returns no content.
+
+| Method | Endpoint | Request body / path | Response | Auth |
+|---|---|---|---|---|
+| GET | `/` | None | Status JSON (200) | No |
+| GET | `/health` | None | Health JSON (200/503) | No |
+| POST | `/auth/register` | Credentials | UserView (201) | No |
+| POST | `/auth/login` | Credentials | Token (200) | No |
+| GET | `/me` | None | UserView (200) | JWT |
+| GET | `/borrowers` | None | list[BorrowerView] (200) | JWT |
+| POST | `/borrowers` | BorrowerCreate | BorrowerView (201) | JWT |
+| GET | `/loans` | None | list[LoanView] (200) | JWT |
+| POST | `/loans` | LoanCreate | LoanView (201) | JWT |
+| PATCH | `/loans/{loan_id}` | loan_id: int; LoanUpdate | LoanView (200) | JWT |
+| DELETE | `/loans/{loan_id}` | loan_id: int | No body (204) | JWT |
+| GET | `/follow-ups` | None | list[FollowUpView] (200) | JWT |
+| POST | `/follow-ups` | FollowUpCreate | FollowUpView (201) | JWT |
+| PATCH | `/follow-ups/{task_id}` | task_id: int; FollowUpUpdate | FollowUpView (200) | JWT |
+| DELETE | `/follow-ups/{task_id}` | task_id: int | No body (204) | JWT |
+| GET | `/dashboard` | None | Dashboard (200) | JWT |
+| POST | `/calculator` | PaymentRequest | PaymentResponse (200) | JWT |
+| POST | `/knowledge/index` | None | KnowledgeStats (200) | JWT |
+| GET | `/knowledge/stats` | None | KnowledgeStats (200) | JWT |
+| POST | `/knowledge/ask` | Ask | Answer (200) | JWT |
+
+**Pydantic contract summary**
+
+- Credentials: username and password; username 3–40 alphanumeric/underscore characters, password 12–128 characters. Token: access_token and token_type. UserView: id, username.
+- BorrowerCreate: alias (1–80 characters). BorrowerView adds id.
+- LoanCreate: borrower_id, amount_dollars, purpose and stage. LoanView adds id. LoanUpdate: stage.
+- FollowUpCreate: borrower_id, title and due_date. FollowUpView adds id and completed. FollowUpUpdate: completed (boolean).
+- Dashboard: borrower_count, loan_count, total_amount_dollars and stages.
+- PaymentRequest: principal, annual_rate_percent, years. PaymentResponse: monthly_principal_interest, total_interest, note.
+- Ask: question (1–800 characters). Answer: answer, sources (label, source_file, chunk_index, text, distance), confidence and warnings. KnowledgeStats: documents, chunks, model.
+
+Common errors: 401 for missing or invalid credentials, 404 for absent or other-account records, 409 for a duplicate username, 422 for invalid inputs, and 503 for unavailable knowledge services. Use Swagger at `http://localhost:8002/docs` to inspect the generated OpenAPI schemas.
 
 ## Boundaries
-Single-worker local demonstration, not production hosting. No rate limiting, email verification, password reset, audit trail, HTTPS, regulatory compliance or actual underwriting. Retrieval labels are heuristic, not factual probabilities. The assistant can refuse and still make mistakes; users should verify cited evidence.
+
+Educational local prototype; use fictional aliases only. No real client records, underwriting, eligibility decisions, rate feeds, email/SMS or public deployment. Account-scoped records are never embedded. Chat history is session-only, and each question is independent. The AI can make mistakes even with valid citations. Production use would require security, privacy, reliability, and regulatory review.
