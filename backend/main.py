@@ -6,10 +6,11 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from config import Settings
-from db import database, User, Borrower, Loan
+from db import database, User, Borrower, Loan, FollowUp
 from security import signing_key, hash_password, verify_password, create_token, token_user
 from schemas import (Credentials, Token, UserView, BorrowerCreate, BorrowerView, LoanCreate,
-                     LoanView, LoanUpdate, Dashboard, PaymentRequest, PaymentResponse, Ask, Answer, KnowledgeStats)
+                     LoanView, LoanUpdate, Dashboard, PaymentRequest, PaymentResponse, Ask, Answer, KnowledgeStats,
+                     FollowUpCreate, FollowUpView, FollowUpUpdate)
 from calculator import payment
 from rag import Knowledge
 
@@ -139,6 +140,42 @@ def create_app(settings=None, knowledge=None):
     @app.delete("/loans/{loan_id}", status_code=204)
     def delete(loan_id: int, user=Depends(current_user), db=Depends(session)):
         db.delete(owned_loan(db, user.id, loan_id))
+        db.commit()
+        return Response(status_code=204)
+
+    def follow_up_query(uid):
+        return (select(FollowUp).join(Borrower, FollowUp.borrower_id == Borrower.id)
+                .where(Borrower.user_id == uid))
+
+    def owned_follow_up(db, uid, task_id):
+        task = db.scalar(follow_up_query(uid).where(FollowUp.id == task_id))
+        if task is None:
+            raise HTTPException(404, "Follow-up not found")
+        return task
+
+    @app.get("/follow-ups", response_model=list[FollowUpView])
+    def follow_ups(user=Depends(current_user), db=Depends(session)):
+        return list(db.scalars(follow_up_query(user.id).order_by(
+            FollowUp.completed, FollowUp.due_date, FollowUp.id)))
+
+    @app.post("/follow-ups", response_model=FollowUpView, status_code=201)
+    def create_follow_up(body: FollowUpCreate, user=Depends(current_user), db=Depends(session)):
+        owned_borrower(db, user.id, body.borrower_id)
+        task = FollowUp(**body.model_dump())
+        db.add(task)
+        db.commit()
+        return task
+
+    @app.patch("/follow-ups/{task_id}", response_model=FollowUpView)
+    def update_follow_up(task_id: int, body: FollowUpUpdate, user=Depends(current_user), db=Depends(session)):
+        task = owned_follow_up(db, user.id, task_id)
+        task.completed = body.completed
+        db.commit()
+        return task
+
+    @app.delete("/follow-ups/{task_id}", status_code=204)
+    def delete_follow_up(task_id: int, user=Depends(current_user), db=Depends(session)):
+        db.delete(owned_follow_up(db, user.id, task_id))
         db.commit()
         return Response(status_code=204)
 
