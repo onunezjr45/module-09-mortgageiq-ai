@@ -54,11 +54,11 @@ def dashboard():
     fig = px.bar(x=list(d["stages"]), y=list(d["stages"].values()), labels={"x":"Pipeline stage","y":"Loans"},
                  color_discrete_sequence=["#1b8277"])
     fig.update_layout(height=350, margin=dict(l=20,r=20,t=15,b=20), showlegend=False)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     st.subheader("Loan records")
     records = call("GET", "/loans")
     if records:
-        st.dataframe(records, use_container_width=True, hide_index=True)
+        st.dataframe(records, width="stretch", hide_index=True)
     else:
         st.info("Create a borrower alias and add a fictional loan in Pipeline.")
 

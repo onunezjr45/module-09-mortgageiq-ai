@@ -80,11 +80,15 @@ Login returns a bearer JWT. In Swagger use Authorize and paste the token. User I
 - GitHub Actions checks tests and builds both Docker images.
 
 ## Verification
-Local offline test run: **32 passed**. This exercises real API requests against real temporary SQLite databases, hashing, JWTs, account isolation, calculation and RAG guardrail logic; Ollama and ChromaDB are simulated in API tests. CI is independently visible in Actions. Docker builds and live model/UI execution must be verified on the target machine; no fabricated live test results.
+Local offline test run: **33 passed** (32 backend + one Streamlit UI test). The UI test exercises login and renders all four workspace pages using a mocked API. This exercises real API requests against real temporary SQLite databases, hashing, JWTs, account isolation, calculation and RAG guardrail logic; Ollama and ChromaDB are simulated in API tests. CI is independently visible in Actions. Docker builds and live model/UI execution must be verified on the target machine; no fabricated live test results.
 
 ```powershell
 python -m pip install -r backend/requirements-test.txt
 python -m pytest backend/tests -v
+python -m pip install -r frontend/requirements.txt
+cd frontend
+python -m pytest test_ui.py -v
+cd ..
 ```
 
 After all services are ready:
