@@ -10,9 +10,11 @@ URL = os.getenv("API_URL", "http://localhost:8000")
 STAGES = ["new", "processing", "review", "closed", "withdrawn"]
 
 def call(method, path, payload=None):
+    """Call the backend using the signed-in account token."""
     return Client(URL, st.session_state.get("token")).request(method, path, payload)
 
 def login_screen():
+    """Render account registration and sign-in forms."""
     st.title("MortgageIQ AI")
     st.caption("Mortgage CRM • Pipeline management • AI knowledge assistant")
     st.info("Portfolio demo • Use fictional aliases and hypothetical loan data only. Never enter real customer information.")
@@ -46,6 +48,7 @@ def login_screen():
                 st.error(str(e))
 
 def dashboard():
+    """Render account-scoped pipeline and task metrics."""
     d = call("GET", "/dashboard")
     tasks = call("GET", "/follow-ups")
     cols = st.columns(4)
@@ -83,6 +86,7 @@ def dashboard():
         st.info("Create a borrower alias and add a fictional loan in Pipeline.")
 
 def pipeline():
+    """Create fictional borrower and loan records and manage loan stages."""
     st.subheader("Borrowers and loans")
     with st.form("borrower"):
         alias = st.text_input("Fictional borrower alias", placeholder="Sample Borrower A")
@@ -195,6 +199,7 @@ def follow_ups():
         st.info("No follow-ups scheduled.")
 
 def calculator():
+    """Display an illustrative payment calculation without mutating widget state."""
     st.subheader("Illustrative amortization calculator")
     st.caption("Educational calculations only. Not a loan quote, offer, or recommendation.")
     with st.form("payment_form"):
@@ -211,6 +216,7 @@ def calculator():
         st.caption(result["note"])
 
 def show_answer(result):
+    """Display generated answer, retrieval caveats and source passages."""
     st.write(result["answer"])
     st.caption("Retrieval confidence: " + result["confidence"])
     for warning in result["warnings"]:
@@ -220,6 +226,7 @@ def show_answer(result):
             st.write(s["text"])
 
 def assistant():
+    """Index reference notes and display scoped educational chat responses."""
     st.subheader("Knowledge assistant")
     st.caption("General educational references only. Do not enter client data; each question is independent.")
     stats = call("GET", "/knowledge/stats")
@@ -235,6 +242,10 @@ def assistant():
             else:
                 show_answer(message["result"])
     if question := st.chat_input("Ask about mortgage terminology or workflow", max_chars=800):
+        question = question.strip()
+        if not question:
+            st.warning("Enter a question before searching.")
+            return
         st.session_state.messages.append({"role":"user", "text":question})
         with st.chat_message("user"):
             st.write(question)
