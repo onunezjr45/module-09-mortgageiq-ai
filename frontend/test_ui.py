@@ -14,6 +14,11 @@ def fake_request(self, method, path, payload=None):
         return [{"id": 1, "borrower_id": 1, "amount_dollars": 250000, "purpose": "purchase", "stage": "new"}]
     if path == "/borrowers":
         return [{"id": 1, "alias": "Synthetic"}]
+    if path == "/calculator":
+        assert method == "POST"
+        assert payload == {"principal": 250000.0, "annual_rate_percent": 6.0, "years": 30}
+        return {"monthly_principal_interest": 1498.88, "total_interest": 289595.47,
+                "note": "Illustrative calculation only."}
     if path == "/knowledge/stats":
         return {"documents": 6, "chunks": 18, "model": "mock"}
     raise AssertionError(path)
@@ -34,3 +39,23 @@ def test_login_and_four_workspace_pages():
             at.radio[0].set_value(page).run()
             assert not at.exception
             assert at.title[0].value == page
+
+
+def test_calculator_submit_and_rerun():
+    """Submitting the form must store the result without mutating widget state."""
+    with patch.object(Client, "request", fake_request):
+        at = AppTest.from_file(str(Path(__file__).with_name("app.py")))
+        at.session_state["token"] = "synthetic-test-token"
+        at.session_state["username"] = "demo"
+        at.run()
+        at.radio[0].set_value("Calculator").run()
+        assert not at.exception
+        next(b for b in at.button if b.label == "Calculate").click().run()
+        assert not at.exception
+        assert [m.value for m in at.metric] == ["$1,498.88", "$289,595.47"]
+        at.run()
+        assert not at.exception
+        assert [m.value for m in at.metric] == ["$1,498.88", "$289,595.47"]
+        next(b for b in at.button if b.label == "Calculate").click().run()
+        assert not at.exception
+        assert len(at.metric) == 2
