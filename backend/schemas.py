@@ -1,5 +1,6 @@
 """Pydantic contracts for all user-provided inputs and API outputs."""
 from typing import Literal
+from datetime import date
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Stage = Literal["new", "processing", "review", "closed", "withdrawn"]
@@ -48,6 +49,20 @@ class Dashboard(BaseModel):
     loan_count: int
     total_amount_dollars: int
     stages: dict[str, int]
+
+class FollowUpCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    borrower_id: int = Field(gt=0)
+    title: str = Field(min_length=1, max_length=160)
+    due_date: date
+
+class FollowUpView(FollowUpCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    completed: bool
+
+class FollowUpUpdate(BaseModel):
+    completed: bool = Field(strict=True)
 
 class PaymentRequest(BaseModel):
     principal: float = Field(gt=0, le=10_000_000, allow_inf_nan=False)
