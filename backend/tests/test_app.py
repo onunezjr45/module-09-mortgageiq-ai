@@ -15,7 +15,7 @@ class FakeKB:
     def health(self):
         return {"chromadb":"up", "ollama":"down" if self.down else "connected", "model":"fake"}
     def stats(self):
-        return {"documents":6 if self.indexed else 0, "chunks":18 if self.indexed else 0, "model":"fake"}
+        return {"documents":10 if self.indexed else 0, "chunks":22 if self.indexed else 0, "model":"fake"}
     def index(self):
         self.indexed = True
         return self.stats()
@@ -135,8 +135,8 @@ def test_index_requires_auth(api):
 
 def test_index_and_stats(api):
     c,_=api; h=account(c)
-    assert c.post("/knowledge/index",headers=h).json()["chunks"]==18
-    assert c.get("/knowledge/stats",headers=h).json()["documents"]==6
+    assert c.post("/knowledge/index",headers=h).json()["chunks"]==22
+    assert c.get("/knowledge/stats",headers=h).json()["documents"]==10
 
 def test_no_context_response(api):
     c,_=api; h=account(c)
@@ -178,7 +178,7 @@ def test_token_signature():
 
 def test_corpus_metadata():
     chunks=load_chunks()
-    assert len(chunks)==18 and len({c["id"] for c in chunks})==18
+    assert len(chunks)==22 and len({c["id"] for c in chunks})==22
 
 
 def test_follow_up_lifecycle(api):
@@ -206,3 +206,15 @@ def test_follow_up_validation(api):
     c,_=api; h=account(c); bid=borrower(c,h)
     assert c.post("/follow-ups",headers=h,json={"borrower_id":bid,"title":" ","due_date":"2027-01-05"}).status_code==422
     assert c.post("/follow-ups",headers=h,json={"borrower_id":bid,"title":"Demo","due_date":"not-a-date"}).status_code==422
+
+def test_mortgage_program_reference_notes():
+    """Core loan types have their own focused, source-linked reference passages."""
+    chunks = {c["source"]: c["text"] for c in load_chunks()}
+    for file, term in [
+        ("07_fha_loans.txt", "Federal Housing Administration"),
+        ("08_va_loans.txt", "Department of Veterans Affairs"),
+        ("09_usda_loans.txt", "Department of Agriculture"),
+        ("10_conventional_loans.txt", "conventional mortgage"),
+    ]:
+        assert term in chunks[file]
+        assert "https://" in chunks[file]
