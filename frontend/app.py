@@ -104,14 +104,14 @@ def pipeline():
 def calculator():
     st.subheader("Illustrative amortization calculator")
     st.caption("Educational calculations only. Not a loan quote, offer, or recommendation.")
-    with st.form("payment"):
+    with st.form("payment_form"):
         principal = st.number_input("Principal ($)", 1000.0, 10000000.0, 250000.0, step=1000.0)
         rate = st.number_input("Hypothetical annual interest (%)", 0.0, 25.0, 6.0, step=0.25)
         years = st.slider("Term (years)", 1, 40, 30)
         if st.form_submit_button("Calculate", type="primary"):
             result = call("POST", "/calculator", {"principal": principal, "annual_rate_percent": rate, "years": years})
-            st.session_state.payment = result
-    if result := st.session_state.get("payment"):
+            st.session_state.payment_result = result
+    if result := st.session_state.get("payment_result"):
         a,b = st.columns(2)
         a.metric("Monthly principal and interest", f'${result["monthly_principal_interest"]:,.2f}')
         b.metric("Illustrative total interest", f'${result["total_interest"]:,.2f}')
