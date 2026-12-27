@@ -14,6 +14,8 @@ def fake_request(self, method, path, payload=None):
         return [{"id": 1, "borrower_id": 1, "amount_dollars": 250000, "purpose": "purchase", "stage": "new"}]
     if path == "/borrowers":
         return [{"id": 1, "alias": "Synthetic"}]
+    if path == "/follow-ups":
+        return []
     if path == "/calculator":
         assert method == "POST"
         assert payload == {"principal": 250000.0, "annual_rate_percent": 6.0, "years": 30}
@@ -23,7 +25,7 @@ def fake_request(self, method, path, payload=None):
         return {"documents": 6, "chunks": 18, "model": "mock"}
     raise AssertionError(path)
 
-def test_login_and_four_workspace_pages():
+def test_login_and_six_workspace_pages():
     """Exercise authentication UI and each workspace page without live services."""
     with patch.object(Client, "request", fake_request):
         at = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
@@ -34,9 +36,9 @@ def test_login_and_four_workspace_pages():
         at.button[0].click().run()
         assert not at.exception
         assert at.title[0].value == "Overview"
-        assert len(at.metric) == 3
-        for page in ["Pipeline", "Calculator", "Knowledge assistant"]:
-            at.radio[0].set_value(page).run()
+        assert len(at.metric) == 4
+        for page in ["Contacts", "Pipeline", "Follow-ups", "Calculator", "Knowledge assistant"]:
+            at.radio(key="workspace_nav").set_value(page).run()
             assert not at.exception
             assert at.title[0].value == page
 
@@ -48,7 +50,7 @@ def test_calculator_submit_and_rerun():
         at.session_state["token"] = "synthetic-test-token"
         at.session_state["username"] = "demo"
         at.run()
-        at.radio[0].set_value("Calculator").run()
+        at.radio(key="workspace_nav").set_value("Calculator").run()
         assert not at.exception
         next(b for b in at.button if b.label == "Calculate").click().run()
         assert not at.exception
@@ -59,3 +61,25 @@ def test_calculator_submit_and_rerun():
         next(b for b in at.button if b.label == "Calculate").click().run()
         assert not at.exception
         assert len(at.metric) == 2
+
+
+def test_follow_up_create_in_ui():
+    """A schedule submission reaches the backend with the selected contact and due date."""
+    calls = []
+    def adapter(self, method, path, payload=None):
+        if method == "POST" and path == "/follow-ups":
+            calls.append(payload)
+            return {"id": 1, "completed": False, **payload}
+        if method == "GET" and path == "/follow-ups":
+            return [{"id": 1, "completed": False, **p} for p in calls]
+        return fake_request(self, method, path, payload)
+    with patch.object(Client, "request", adapter):
+        at = AppTest.from_file(str(Path(__file__).with_name("app.py")))
+        at.session_state["token"] = "synthetic-test-token"
+        at.run()
+        at.radio(key="workspace_nav").set_value("Follow-ups").run()
+        at.text_input[0].set_value("Demo callback")
+        next(b for b in at.button if b.label == "Schedule follow-up").click().run()
+        assert not at.exception
+        assert calls[0]["borrower_id"] == 1 and calls[0]["title"] == "Demo callback"
+        assert any(b.label == "Mark complete" for b in at.button)
