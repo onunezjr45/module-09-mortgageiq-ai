@@ -158,7 +158,14 @@ Startup: `docker compose up --build -d`. Use `docker compose ps` and `GET /healt
 
 See [architecture design](ARCHITECTURE.md) and [project proposal](PROPOSAL.md).
 
-## Run on Windows (Docker Desktop)
+## Prerequisites
+- Docker Desktop or Docker Engine with Compose and Git.
+- Internet access on first run to build images and download the model and embeddings.
+- Ollama runs inside Docker; no host installation or cloud API key is needed.
+- Python 3.11 is used by both Dockerfiles; a host Python is only needed to run local tests or the smoke test outside containers.
+- Allow sufficient Docker memory for CPU inference; stop unrelated AI stacks on constrained machines.
+
+## Setup on Windows (Docker Desktop)
 Download or clone the repository. Start Docker Desktop. Stop other AI workloads if memory is limited. First startup may need several GB and an internet connection for package and model downloads.
 
 ```powershell
@@ -177,37 +184,41 @@ docker compose exec ollama ollama pull llama3.2:1b
 curl.exe -i http://localhost:8002/health
 ```
 
+## Usage guide
+
 Open http://localhost:8502 (UI) and http://localhost:8002/docs (Swagger).
 Register a new demo account with a unique username and a unique password of at least 12 characters; sign in. Create a fictional borrower alias, add a hypothetical loan, and update its stage. View the CRM Overview metrics and stage cards, search the Contacts directory, and schedule a fictional callback in Follow-ups. Mark it complete and verify it remains saved on refresh. Then open Calculator. In Knowledge assistant, click Index educational references, wait for completion, and ask: "What is the principal of a loan?" Expand retrieved passages. If the small LLM fails citation validation, the app refuses rather than fabricating a citation; inspect the evidence. Try “What is an FHA loan?” and check for 07_fha_loans.txt. The expanded reference corpus also covers VA, USDA and conventional loans, with official source links in each program note. These are educational summaries, not up-to-date underwriting rules or individual eligibility advice. Re-index after changing versions. Try an unrelated question and review the outcome.
 
 ## API endpoint design
 
-All requests use HTTP. Authenticated endpoints require `Authorization: Bearer <token>`. Request models and response models below refer to `backend/schemas.py`; typed path IDs are integer values. The two public status endpoints return JSON dictionaries without explicit Pydantic response models; DELETE returns no content.
+All requests use HTTP. Authenticated endpoints require `Authorization: Bearer <token>`. Request models and response models below refer to `backend/schemas.py`; typed path IDs are integer values. The public status endpoints declare RootView and HealthView response models; DELETE returns no content.
 
-| Method | Endpoint | Request body / path | Response | Auth |
-|---|---|---|---|---|
-| GET | `/` | None | Status JSON (200) | No |
-| GET | `/health` | None | Health JSON (200/503) | No |
-| POST | `/auth/register` | Credentials | UserView (201) | No |
-| POST | `/auth/login` | Credentials | Token (200) | No |
-| GET | `/me` | None | UserView (200) | JWT |
-| GET | `/borrowers` | None | list[BorrowerView] (200) | JWT |
-| POST | `/borrowers` | BorrowerCreate | BorrowerView (201) | JWT |
-| GET | `/loans` | None | list[LoanView] (200) | JWT |
-| POST | `/loans` | LoanCreate | LoanView (201) | JWT |
-| PATCH | `/loans/{loan_id}` | loan_id: int; LoanUpdate | LoanView (200) | JWT |
-| DELETE | `/loans/{loan_id}` | loan_id: int | No body (204) | JWT |
-| GET | `/follow-ups` | None | list[FollowUpView] (200) | JWT |
-| POST | `/follow-ups` | FollowUpCreate | FollowUpView (201) | JWT |
-| PATCH | `/follow-ups/{task_id}` | task_id: int; FollowUpUpdate | FollowUpView (200) | JWT |
-| DELETE | `/follow-ups/{task_id}` | task_id: int | No body (204) | JWT |
-| GET | `/dashboard` | None | Dashboard (200) | JWT |
-| POST | `/calculator` | PaymentRequest | PaymentResponse (200) | JWT |
-| POST | `/knowledge/index` | None | KnowledgeStats (200) | JWT |
-| GET | `/knowledge/stats` | None | KnowledgeStats (200) | JWT |
-| POST | `/knowledge/ask` | Ask | Answer (200) | JWT |
+| Method | Endpoint | Description | Request body / path | Response | Auth |
+|---|---|---|---|---|---|
+| GET | `/` | API identity | None | RootView (200) | No |
+| GET | `/health` | Read service readiness | None | HealthView (200/503) | No |
+| POST | `/auth/register` | Create demo account | Credentials | UserView (201) | No |
+| POST | `/auth/login` | Verify credentials and issue JWT | Credentials | Token (200) | No |
+| GET | `/me` | Read current user profile | None | UserView (200) | JWT |
+| GET | `/borrowers` | List owned borrowers | None | list[BorrowerView] (200) | JWT |
+| POST | `/borrowers` | Create borrower alias | BorrowerCreate | BorrowerView (201) | JWT |
+| GET | `/loans` | List owned loans | None | list[LoanView] (200) | JWT |
+| POST | `/loans` | Create hypothetical loan | LoanCreate | LoanView (201) | JWT |
+| PATCH | `/loans/{loan_id}` | Change loan stage | loan_id: int; LoanUpdate | LoanView (200) | JWT |
+| DELETE | `/loans/{loan_id}` | Delete owned loan | loan_id: int | No body (204) | JWT |
+| GET | `/follow-ups` | List owned follow-ups | None | list[FollowUpView] (200) | JWT |
+| POST | `/follow-ups` | Schedule follow-up | FollowUpCreate | FollowUpView (201) | JWT |
+| PATCH | `/follow-ups/{task_id}` | Update completion status | task_id: int; FollowUpUpdate | FollowUpView (200) | JWT |
+| DELETE | `/follow-ups/{task_id}` | Delete owned follow-up | task_id: int | No body (204) | JWT |
+| GET | `/dashboard` | Summarize account pipeline | None | Dashboard (200) | JWT |
+| POST | `/calculator` | Calculate illustrative payment | PaymentRequest | PaymentResponse (200) | JWT |
+| POST | `/knowledge/index` | Index reference notes | None | KnowledgeStats (200) | JWT |
+| GET | `/knowledge/stats` | Read corpus statistics | None | KnowledgeStats (200) | JWT |
+| POST | `/knowledge/ask` | Generate grounded answer | Ask | Answer (200) | JWT |
 
 **Pydantic contract summary**
+
+- RootView: application, status, docs. HealthView: status, database, chromadb, ollama, model.
 
 - Credentials: username and password; username 3–40 alphanumeric/underscore characters, password 12–128 characters. Token: access_token and token_type. UserView: id, username.
 - BorrowerCreate: alias (1–80 characters). BorrowerView adds id.
@@ -217,7 +228,7 @@ All requests use HTTP. Authenticated endpoints require `Authorization: Bearer <t
 - PaymentRequest: principal, annual_rate_percent, years. PaymentResponse: monthly_principal_interest, total_interest, note.
 - Ask: question (1–800 characters). Answer: answer, sources (label, source_file, chunk_index, text, distance), confidence and warnings. KnowledgeStats: documents, chunks, model.
 
-Common errors: 401 for missing or invalid credentials, 404 for absent or other-account records, 409 for a duplicate username, 422 for invalid inputs, and 503 for unavailable knowledge services. Use Swagger at `http://localhost:8002/docs` to inspect the generated OpenAPI schemas.
+Common errors: 401 for missing or invalid credentials, 404 for absent or other-account records, 409 for a duplicate username, 422 for invalid inputs, and 503 for unavailable knowledge services. Input validation errors return safe field locations and error types without echoing submitted values (including passwords). Use Swagger at `http://localhost:8002/docs` to inspect the generated OpenAPI schemas.
 
 
 ## Engineering practices demonstrated
@@ -231,8 +242,11 @@ Common errors: 401 for missing or invalid credentials, 404 for absent or other-a
 - Automated API tests using real temporary SQLite databases and mocked RAG dependencies.
 - GitHub Actions checks tests and builds both Docker images.
 
-## Verification
-Automated verification includes backend API tests and Streamlit UI tests with a mocked HTTP adapter. UI coverage includes login, all six workspace pages, calculator submission and reruns, and follow-up scheduling. This exercises real API requests against real temporary SQLite databases, hashing, JWTs, account isolation, calculation and RAG guardrail logic; Ollama and ChromaDB are simulated in API tests. CI is independently visible in Actions. Docker builds and live model/UI execution must be verified on the target machine. The earlier live API smoke test completed after stopping other AI workloads; the CRM additions require a fresh browser and persistence check.
+## Testing and verification
+
+Latest local automated run: **49 passed (39 backend, 10 frontend/HTTP-adapter cases)**. Backend tests cover actual temporary SQLite and JWT-protected endpoints with mocked model/retrieval services; the RAG contract test uses a real source passage and deterministic mock generation. Tests also cover credential redaction, connection failures, 401/422/503 messages and timeouts.
+
+Automated verification includes backend API tests and Streamlit UI tests with a mocked HTTP adapter. UI coverage includes login, all six workspace pages, calculator submission and reruns, and follow-up scheduling. This exercises real API requests against real temporary SQLite databases, hashing, JWTs, account isolation, calculation and RAG guardrail logic; Ollama and ChromaDB are simulated in API tests. CI is independently visible in Actions. The pinned direct test and frontend dependencies were checked against pip freeze in the workspace; the full production dependency set and Docker rebuild still require CI or target-machine verification. Docker builds and live model/UI execution must be verified on the target machine. The earlier live API smoke test completed after stopping other AI workloads; the CRM additions require a fresh browser and persistence check.
 
 ```powershell
 python -m pip install -r backend/requirements-test.txt
@@ -264,6 +278,13 @@ Named volumes are preserved. Do not use -v unless you deliberately want to erase
 | UX (15) | sign-in, searchable contacts, pipeline and follow-up management, charts, calculator, reference chat |
 | Documentation (15) | README, architecture, proposal, requirements, .env.example |
 | Presentation (10) | [five-minute demo guide](PRESENTATION.md) |
+
+## Design decisions
+- Paragraph chunks preserve short standalone definitions; the corpus has ten files and 22 chunks.
+- MiniLM embeddings and a 0.55 cosine-distance cutoff provide a configurable starting point, not a calibrated reliability guarantee.
+- The small local llama3.2:1b model avoids hosted inference cost and is suitable for this educational demo, though quality and RAM constraints remain.
+- SQLite and named volumes simplify local persistence. Account records never enter the shared retrieval corpus.
+- To inspect the full installed production dependencies after building, run `docker compose exec backend python -m pip freeze` and `docker compose exec frontend python -m pip freeze`. For real deployment, pin the resolved environment and review security advisories.
 
 ## Limitations
 Educational local prototype, not a production financial service. No email/SMS sending, real CRM customer records, actual mortgage recommendations, underwriting, rate feed, approval decisions, credit processing, or real PII. No public deployment, HTTPS, rate limiting, account recovery, or production-grade audit logging. Shared bundled corpus index, no arbitrary document uploads. Citation syntax cannot prove a factual claim; local models can still fail or refuse. Chat history is UI-session-only, and each question is independent. Model/embedding downloads require internet connectivity; data used for inference stays within the local stack after downloads. The first-run empty-volume model provisioning needs a live test.
