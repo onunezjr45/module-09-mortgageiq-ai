@@ -22,6 +22,11 @@ class FakeKB:
     def ask(self, q):
         if self.down:
             raise ConnectionError("fake")
+        if self.indexed and q == "What is an FHA loan?":
+            chunks = [c for c in load_chunks() if c["source"] == "07_fha_loans.txt"]
+            source = {"text": chunks[0]["text"], "source_file": chunks[0]["source"],
+                      "chunk_index": chunks[0]["index"], "distance": 0.2}
+            return grounded_answer(q, [source], 0.55, lambda _: "An FHA loan is insured by the Federal Housing Administration. [S1]")
         return grounded_answer(q, [], 0.55, None)
 
 @pytest.fixture
@@ -218,3 +223,34 @@ def test_mortgage_program_reference_notes():
     ]:
         assert term in chunks[file]
         assert "https://" in chunks[file]
+
+
+def test_validation_does_not_echo_sensitive_input(api):
+    """Invalid credentials return useful field locations without exposing input."""
+    c,_=api
+    weak = "DummyShort1"
+    for path in ("/auth/register", "/auth/login"):
+        response = c.post(path, json={"username":"demo", "password":weak})
+        assert response.status_code == 422
+        assert weak not in response.text
+        assert any(x["loc"][-1] == "password" for x in response.json()["detail"])
+        assert all("input" not in x and "ctx" not in x for x in response.json()["detail"])
+
+def test_rag_endpoint_with_grounded_sources(api):
+    """A deterministic mocked generator exercises the real API response contract."""
+    c,_=api; h=account(c)
+    assert c.post("/knowledge/index",headers=h).status_code == 200
+    r=c.post("/knowledge/ask",headers=h,json={"question":"What is an FHA loan?"})
+    assert r.status_code == 200
+    data=r.json()
+    assert "[S1]" in data["answer"] and data["confidence"] == "high"
+    assert data["sources"][0]["source_file"] == "07_fha_loans.txt"
+
+def test_status_response_models(api):
+    """Both public status routes declare and return structured response models."""
+    c,_=api
+    schema=c.get("/openapi.json").json()
+    assert "RootView" in schema["components"]["schemas"]
+    assert "HealthView" in schema["components"]["schemas"]
+    assert c.get("/").json()["status"] == "running"
+    assert c.get("/health").json()["database"] == "up"
