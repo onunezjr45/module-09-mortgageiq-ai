@@ -179,3 +179,30 @@ def test_token_signature():
 def test_corpus_metadata():
     chunks=load_chunks()
     assert len(chunks)==18 and len({c["id"] for c in chunks})==18
+
+
+def test_follow_up_lifecycle(api):
+    c,_=api; h=account(c); bid=borrower(c,h)
+    r=c.post("/follow-ups",headers=h,json={"borrower_id":bid,"title":"Demo callback","due_date":"2027-01-05"})
+    assert r.status_code==201 and r.json()["completed"] is False
+    tid=r.json()["id"]
+    assert c.get("/follow-ups",headers=h).json()[0]["id"]==tid
+    assert c.patch(f"/follow-ups/{tid}",headers=h,json={"completed":True}).json()["completed"] is True
+    assert c.patch(f"/follow-ups/{tid}",headers=h,json={"completed":False}).json()["completed"] is False
+    assert c.delete(f"/follow-ups/{tid}",headers=h).status_code==204
+    assert c.get("/follow-ups",headers=h).json()==[]
+
+def test_follow_up_account_isolation(api):
+    c,_=api; a=account(c,"alice"); b=account(c,"bobby"); bid=borrower(c,a)
+    payload={"borrower_id":bid,"title":"Demo callback","due_date":"2027-01-05"}
+    tid=c.post("/follow-ups",headers=a,json=payload).json()["id"]
+    assert c.get("/follow-ups",headers=b).json()==[]
+    assert c.post("/follow-ups",headers=b,json=payload).status_code==404
+    assert c.patch(f"/follow-ups/{tid}",headers=b,json={"completed":True}).status_code==404
+    assert c.delete(f"/follow-ups/{tid}",headers=b).status_code==404
+    assert c.get("/follow-ups").status_code==401
+
+def test_follow_up_validation(api):
+    c,_=api; h=account(c); bid=borrower(c,h)
+    assert c.post("/follow-ups",headers=h,json={"borrower_id":bid,"title":" ","due_date":"2027-01-05"}).status_code==422
+    assert c.post("/follow-ups",headers=h,json={"borrower_id":bid,"title":"Demo","due_date":"not-a-date"}).status_code==422
