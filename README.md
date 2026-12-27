@@ -4,13 +4,13 @@
 
 [![MortgageIQ CI](https://github.com/onunezjr45/module-09-mortgageiq-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/onunezjr45/module-09-mortgageiq-ai/actions/workflows/ci.yml)
 
-A local, authenticated mortgage workflow demonstration combining a fictional loan register, pipeline charts, an illustrative amortization calculator, and a source-grounded educational assistant. This is a portfolio application, not a lender, underwriting system, eligibility tool, or financial advisor. **Use synthetic data only.**
+A local, authenticated mortgage CRM demonstration combining a searchable fictional contact directory, a loan pipeline, a persistent follow-up planner, an illustrative amortization calculator, and a source-grounded educational assistant. This is a portfolio application, not a lender, underwriting system, eligibility tool, or financial advisor. **Use synthetic data only.**
 
 ## Technical toolbox
 | Layer | Technology |
 |---|---|
 | API | Python, FastAPI, Pydantic, Uvicorn |
-| Data | SQLAlchemy, SQLite, three related tables |
+| Data | SQLAlchemy, SQLite, four related tables |
 | Security | salted scrypt, signed two-hour JWTs, account-scoped authorization |
 | AI | sentence-transformers (all-MiniLM-L6-v2), ChromaDB, Ollama (llama3.2:1b) |
 | UI | Streamlit, Plotly, requests |
@@ -28,7 +28,7 @@ flowchart LR
     O --> B
 ```
 
-Three services: frontend (internal 8501), backend (internal 8000), Ollama (internal 11434). Host ports 8502 and 8002 avoid CourseAtlas conflicts and bind only to loopback. The internal DNS service names are backend and ollama. SQLite, signing key and ChromaDB persist in backend_data; model and embedding caches use separate volumes. SQLAlchemy relationships: users → borrowers → loans. See [architecture and schema](ARCHITECTURE.md) and [project proposal](PROPOSAL.md).
+Three services: frontend (internal 8501), backend (internal 8000), Ollama (internal 11434). Host ports 8502 and 8002 avoid CourseAtlas conflicts and bind only to loopback. The internal DNS service names are backend and ollama. SQLite, signing key and ChromaDB persist in backend_data; model and embedding caches use separate volumes. SQLAlchemy relationships: users → borrowers → loans and follow-ups. See [architecture and schema](ARCHITECTURE.md) and [project proposal](PROPOSAL.md).
 
 ## Run on Windows (Docker Desktop)
 Download or clone the repository. Start Docker Desktop. Stop other AI workloads if memory is limited. First startup may need several GB and an internet connection for package and model downloads.
@@ -50,7 +50,7 @@ curl.exe -i http://localhost:8002/health
 ```
 
 Open http://localhost:8502 (UI) and http://localhost:8002/docs (Swagger).
-Register a new demo account with a unique username and a unique password of at least 12 characters; sign in. Create a fictional borrower alias, add a hypothetical loan, and update its stage. View Overview metrics, then Calculator. In Knowledge assistant, click Index educational references, wait for completion, and ask: "What is the principal of a loan?" Expand retrieved passages. If the small LLM fails citation validation, the app refuses rather than fabricating a citation; inspect the evidence. Try an unrelated question and review the outcome.
+Register a new demo account with a unique username and a unique password of at least 12 characters; sign in. Create a fictional borrower alias, add a hypothetical loan, and update its stage. View the CRM Overview metrics and stage cards, search the Contacts directory, and schedule a fictional callback in Follow-ups. Mark it complete and verify it remains saved on refresh. Then open Calculator. In Knowledge assistant, click Index educational references, wait for completion, and ask: "What is the principal of a loan?" Expand retrieved passages. If the small LLM fails citation validation, the app refuses rather than fabricating a citation; inspect the evidence. Try an unrelated question and review the outcome.
 
 ## API
 | Method | Endpoint | Auth |
@@ -61,6 +61,8 @@ Register a new demo account with a unique username and a unique password of at l
 | GET, POST | /borrowers | JWT |
 | GET, POST | /loans | JWT |
 | PATCH, DELETE | /loans/{loan_id} | JWT |
+| GET, POST | /follow-ups | JWT |
+| PATCH, DELETE | /follow-ups/{task_id} | JWT |
 | GET | /dashboard | JWT |
 | POST | /calculator | JWT |
 | POST | /knowledge/index, /knowledge/ask | JWT |
@@ -80,7 +82,7 @@ Login returns a bearer JWT. In Swagger use Authorize and paste the token. User I
 - GitHub Actions checks tests and builds both Docker images.
 
 ## Verification
-Local offline test run: **33 passed** (32 backend + one Streamlit UI test). The UI test exercises login and renders all four workspace pages using a mocked API. This exercises real API requests against real temporary SQLite databases, hashing, JWTs, account isolation, calculation and RAG guardrail logic; Ollama and ChromaDB are simulated in API tests. CI is independently visible in Actions. Docker builds and live model/UI execution must be verified on the target machine; no fabricated live test results.
+Automated verification includes backend API tests and Streamlit UI tests with a mocked HTTP adapter. UI coverage includes login, all six workspace pages, calculator submission and reruns, and follow-up scheduling. This exercises real API requests against real temporary SQLite databases, hashing, JWTs, account isolation, calculation and RAG guardrail logic; Ollama and ChromaDB are simulated in API tests. CI is independently visible in Actions. Docker builds and live model/UI execution must be verified on the target machine. The earlier live API smoke test completed after stopping other AI workloads; the CRM additions require a fresh browser and persistence check.
 
 ```powershell
 python -m pip install -r backend/requirements-test.txt
@@ -106,12 +108,12 @@ Named volumes are preserved. Do not use -v unless you deliberately want to erase
 ## Rubric
 | Category | Evidence |
 |---|---|
-| Technical completeness (25) | 16 endpoints, three related SQLAlchemy tables, JWT, Pydantic, Compose |
+| Technical completeness (25) | 20 endpoints, four related SQLAlchemy tables, JWT, Pydantic, Compose |
 | Code quality (15) | modular Python code, validation, tests and CI |
 | AI integration (20) | local RAG, six original text files/18 chunks, citations and guardrails |
-| UX (15) | sign-in, pipeline management, charts, calculator, reference chat |
+| UX (15) | sign-in, searchable contacts, pipeline and follow-up management, charts, calculator, reference chat |
 | Documentation (15) | README, architecture, proposal, requirements, .env.example |
 | Presentation (10) | [five-minute demo guide](PRESENTATION.md) |
 
 ## Limitations
-Educational local prototype, not a production financial service. No actual mortgage recommendations, underwriting, rate feed, approval decisions, credit processing, or real PII. No public deployment, HTTPS, rate limiting, account recovery, or production-grade audit logging. Shared bundled corpus index, no arbitrary document uploads. Citation syntax cannot prove a factual claim; local models can still fail or refuse. Chat history is UI-session-only, and each question is independent. Model/embedding downloads require internet connectivity; data used for inference stays within the local stack after downloads. The first-run empty-volume model provisioning needs a live test.
+Educational local prototype, not a production financial service. No email/SMS sending, real CRM customer records, actual mortgage recommendations, underwriting, rate feed, approval decisions, credit processing, or real PII. No public deployment, HTTPS, rate limiting, account recovery, or production-grade audit logging. Shared bundled corpus index, no arbitrary document uploads. Citation syntax cannot prove a factual claim; local models can still fail or refuse. Chat history is UI-session-only, and each question is independent. Model/embedding downloads require internet connectivity; data used for inference stays within the local stack after downloads. The first-run empty-volume model provisioning needs a live test.
