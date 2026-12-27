@@ -1,0 +1,5 @@
+A loan pipeline is a tracking system for records at different stages. MortgageIQ uses the labels new, processing, review, closed, and withdrawn in its fictional loan register. These labels represent demonstration workflow states, not actual lender underwriting decisions.
+
+Processing is the administrative organization of documents and records. Review means evaluating information according to the process used by an organization. Closing is a transaction milestone. Real workflows and responsibilities vary, and the application does not approve or deny financing.
+
+A borrower alias is a fictional display label that lets a software developer demonstrate relationships between records without collecting personally identifiable information. MortgageIQ deliberately stores only fictional aliases, loan amounts, purpose labels, and stages.

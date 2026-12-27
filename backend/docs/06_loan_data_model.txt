@@ -1,0 +1,5 @@
+MortgageIQ stores three related entities. A user account owns borrower aliases. Each borrower alias can have multiple fictional loan records. The database links records with foreign keys, and the API restricts access by the authenticated user's identifier.
+
+Loan purpose is represented as either purchase or refinance in the demo. A purchase record describes financing associated with acquiring property. A refinance record represents replacing an existing loan with a new one. The label alone does not indicate whether any transaction is suitable for a particular person.
+
+A pipeline dashboard aggregates sample loan amounts and counts by stage. Total recorded amount is not revenue, profit, commission, or approved financing. The dashboard is an operational visualization of fictional records and not an underwriting tool.

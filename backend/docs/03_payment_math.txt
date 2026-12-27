@@ -1,0 +1,5 @@
+The monthly principal-and-interest payment of a fully amortizing fixed-rate loan can be computed using principal, monthly interest rate, and number of payments. The formula is P times r divided by one minus the quantity one plus r raised to the negative n. If the rate is zero, the payment is principal divided by number of payments.
+
+For illustrative calculations, annual percentage interest entered as a percent is divided by 1200 to get a monthly decimal rate. The number of monthly payments equals years multiplied by twelve. Multiplying the payment by the number of payments and subtracting principal estimates total interest before rounding.
+
+An amortization calculator is a mathematical illustration, not a loan quote, qualification assessment, or recommendation. It omits taxes, insurance, fees, and other costs unless those items are separately modeled. Actual contract terms can differ from hypothetical assumptions.

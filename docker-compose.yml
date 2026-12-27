@@ -1,0 +1,72 @@
+name: mortgageiq-ai
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "127.0.0.1:8002:8000"
+    environment:
+      DATA_DIR: ${DATA_DIR:-/app/data}
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      MODEL_NAME: ${MODEL_NAME:-llama3.2:1b}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-all-MiniLM-L6-v2}
+      MAX_DISTANCE: ${MAX_DISTANCE:-0.55}
+      JWT_SECRET: ${JWT_SECRET:-}
+    volumes:
+      - backend_data:/app/data
+      - embedding_cache:/home/appuser/.cache/huggingface
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=12).close()"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8502:8501"
+    environment:
+      API_URL: ${API_URL:-http://backend:8000}
+    depends_on:
+      backend:
+        condition: service_started
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health',timeout=5).close()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+  ollama:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: "0.0.0.0:11434"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      MODEL_NAME: ${MODEL_NAME:-llama3.2:1b}
+    volumes:
+      - model_data:/root/.ollama
+    entrypoint: ["/bin/sh","-c"]
+    command:
+      - |
+        ollama serve &
+        server_pid=$$!
+        trap 'kill "$$server_pid" 2>/dev/null || true; wait "$$server_pid" 2>/dev/null || true; exit 0' TERM INT
+        export OLLAMA_HOST=127.0.0.1:11434
+        until ollama list >/dev/null 2>&1; do
+          kill -0 "$$server_pid" 2>/dev/null || exit 1
+          sleep 2
+        done
+        if ! ollama show "$$MODEL_NAME" >/dev/null 2>&1; then
+          ollama pull "$$MODEL_NAME" || echo "Model pull failed; retry manually."
+        fi
+        wait "$$server_pid"
+    healthcheck:
+      test: ["CMD-SHELL","OLLAMA_HOST=127.0.0.1:11434 ollama list"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+volumes:
+  backend_data:
+  embedding_cache:
+  model_data:

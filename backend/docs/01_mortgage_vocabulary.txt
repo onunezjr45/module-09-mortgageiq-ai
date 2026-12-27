@@ -1,0 +1,5 @@
+Principal is the outstanding borrowed amount of a loan. Interest is the cost of borrowing money. A fixed-rate loan uses a specified interest rate that remains unchanged during its term, while an adjustable-rate loan may change according to its contract.
+
+Amortization describes repayment over scheduled installments. A fully amortizing fixed-rate loan is structured so the principal balance reaches zero at the end of its term if scheduled payments are made. Early installments generally have a larger interest portion than later installments.
+
+Escrow can refer to funds held for specific future obligations, such as property taxes or insurance. An illustrative principal-and-interest payment does not necessarily represent the full housing payment. Taxes, insurance, fees, and other costs may be additional.

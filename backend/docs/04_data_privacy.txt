@@ -1,0 +1,5 @@
+Data minimization means collecting only the information necessary for a specific purpose. A software portfolio demonstration can use fictional records instead of names, identification numbers, addresses, financial statements, or credit information from real people.
+
+Authentication establishes who a user is. Authorization controls which records that authenticated user is allowed to access. A borrower record belongs to one user account in MortgageIQ; loan access is restricted through that borrower relationship.
+
+Secrets should not be committed to source control. Passwords should be stored as salted password hashes rather than plaintext. A signed, expiring token identifies an authenticated session. Production security involves additional controls beyond a teaching project.

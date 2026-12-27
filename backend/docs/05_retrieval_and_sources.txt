@@ -1,0 +1,5 @@
+Retrieval-augmented generation retrieves relevant references before a language model generates its response. MortgageIQ uses sentence embeddings, cosine distance, a persistent vector store, and a local language model. It retrieves only the bundled educational notes rather than borrower records.
+
+Source citations identify which retrieved passage supports an answer. A similarity score describes the relationship between a query and a passage, not the probability that an answer is correct. A response should be checked against its evidence.
+
+If no passage is sufficiently relevant, a retrieval-based system can return a refusal without requesting generation. A model can still make mistakes even with relevant sources. Citation checks and refusal behavior reduce some risks but do not prove factual accuracy.

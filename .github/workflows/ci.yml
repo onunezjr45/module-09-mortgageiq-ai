@@ -1,0 +1,30 @@
+name: MortgageIQ CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r backend/requirements-test.txt
+      - run: python -m pytest backend/tests -v
+      - run: python -m compileall -q backend frontend
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose config --quiet
+      - run: docker build -t mortgageiq-backend:ci backend
+      - run: docker build -t mortgageiq-frontend:ci frontend
+      - run: docker run --rm mortgageiq-backend:ci python -m pytest tests -q -p no:cacheprovider
+      - run: docker run --rm mortgageiq-frontend:ci python -c "import streamlit, plotly, requests"
