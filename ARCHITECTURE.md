@@ -141,32 +141,34 @@ Startup: `docker compose up --build -d`. Use `docker compose ps` and `GET /healt
 
 ## API endpoint design
 
-All requests use HTTP. Authenticated endpoints require `Authorization: Bearer <token>`. Request models and response models below refer to `backend/schemas.py`; typed path IDs are integer values. The two public status endpoints return JSON dictionaries without explicit Pydantic response models; DELETE returns no content.
+All requests use HTTP. Authenticated endpoints require `Authorization: Bearer <token>`. Request models and response models below refer to `backend/schemas.py`; typed path IDs are integer values. The public status endpoints declare RootView and HealthView response models; DELETE returns no content.
 
-| Method | Endpoint | Request body / path | Response | Auth |
-|---|---|---|---|---|
-| GET | `/` | None | Status JSON (200) | No |
-| GET | `/health` | None | Health JSON (200/503) | No |
-| POST | `/auth/register` | Credentials | UserView (201) | No |
-| POST | `/auth/login` | Credentials | Token (200) | No |
-| GET | `/me` | None | UserView (200) | JWT |
-| GET | `/borrowers` | None | list[BorrowerView] (200) | JWT |
-| POST | `/borrowers` | BorrowerCreate | BorrowerView (201) | JWT |
-| GET | `/loans` | None | list[LoanView] (200) | JWT |
-| POST | `/loans` | LoanCreate | LoanView (201) | JWT |
-| PATCH | `/loans/{loan_id}` | loan_id: int; LoanUpdate | LoanView (200) | JWT |
-| DELETE | `/loans/{loan_id}` | loan_id: int | No body (204) | JWT |
-| GET | `/follow-ups` | None | list[FollowUpView] (200) | JWT |
-| POST | `/follow-ups` | FollowUpCreate | FollowUpView (201) | JWT |
-| PATCH | `/follow-ups/{task_id}` | task_id: int; FollowUpUpdate | FollowUpView (200) | JWT |
-| DELETE | `/follow-ups/{task_id}` | task_id: int | No body (204) | JWT |
-| GET | `/dashboard` | None | Dashboard (200) | JWT |
-| POST | `/calculator` | PaymentRequest | PaymentResponse (200) | JWT |
-| POST | `/knowledge/index` | None | KnowledgeStats (200) | JWT |
-| GET | `/knowledge/stats` | None | KnowledgeStats (200) | JWT |
-| POST | `/knowledge/ask` | Ask | Answer (200) | JWT |
+| Method | Endpoint | Description | Request body / path | Response | Auth |
+|---|---|---|---|---|---|
+| GET | `/` | API identity | None | RootView (200) | No |
+| GET | `/health` | Read service readiness | None | HealthView (200/503) | No |
+| POST | `/auth/register` | Create demo account | Credentials | UserView (201) | No |
+| POST | `/auth/login` | Verify credentials and issue JWT | Credentials | Token (200) | No |
+| GET | `/me` | Read current user profile | None | UserView (200) | JWT |
+| GET | `/borrowers` | List owned borrowers | None | list[BorrowerView] (200) | JWT |
+| POST | `/borrowers` | Create borrower alias | BorrowerCreate | BorrowerView (201) | JWT |
+| GET | `/loans` | List owned loans | None | list[LoanView] (200) | JWT |
+| POST | `/loans` | Create hypothetical loan | LoanCreate | LoanView (201) | JWT |
+| PATCH | `/loans/{loan_id}` | Change loan stage | loan_id: int; LoanUpdate | LoanView (200) | JWT |
+| DELETE | `/loans/{loan_id}` | Delete owned loan | loan_id: int | No body (204) | JWT |
+| GET | `/follow-ups` | List owned follow-ups | None | list[FollowUpView] (200) | JWT |
+| POST | `/follow-ups` | Schedule follow-up | FollowUpCreate | FollowUpView (201) | JWT |
+| PATCH | `/follow-ups/{task_id}` | Update completion status | task_id: int; FollowUpUpdate | FollowUpView (200) | JWT |
+| DELETE | `/follow-ups/{task_id}` | Delete owned follow-up | task_id: int | No body (204) | JWT |
+| GET | `/dashboard` | Summarize account pipeline | None | Dashboard (200) | JWT |
+| POST | `/calculator` | Calculate illustrative payment | PaymentRequest | PaymentResponse (200) | JWT |
+| POST | `/knowledge/index` | Index reference notes | None | KnowledgeStats (200) | JWT |
+| GET | `/knowledge/stats` | Read corpus statistics | None | KnowledgeStats (200) | JWT |
+| POST | `/knowledge/ask` | Generate grounded answer | Ask | Answer (200) | JWT |
 
 **Pydantic contract summary**
+
+- RootView: application, status, docs. HealthView: status, database, chromadb, ollama, model.
 
 - Credentials: username and password; username 3–40 alphanumeric/underscore characters, password 12–128 characters. Token: access_token and token_type. UserView: id, username.
 - BorrowerCreate: alias (1–80 characters). BorrowerView adds id.
@@ -176,7 +178,7 @@ All requests use HTTP. Authenticated endpoints require `Authorization: Bearer <t
 - PaymentRequest: principal, annual_rate_percent, years. PaymentResponse: monthly_principal_interest, total_interest, note.
 - Ask: question (1–800 characters). Answer: answer, sources (label, source_file, chunk_index, text, distance), confidence and warnings. KnowledgeStats: documents, chunks, model.
 
-Common errors: 401 for missing or invalid credentials, 404 for absent or other-account records, 409 for a duplicate username, 422 for invalid inputs, and 503 for unavailable knowledge services. Use Swagger at `http://localhost:8002/docs` to inspect the generated OpenAPI schemas.
+Common errors: 401 for missing or invalid credentials, 404 for absent or other-account records, 409 for a duplicate username, 422 for invalid inputs, and 503 for unavailable knowledge services. Input validation errors return safe field locations and error types without echoing submitted values (including passwords). Use Swagger at `http://localhost:8002/docs` to inspect the generated OpenAPI schemas.
 
 ## Boundaries
 
