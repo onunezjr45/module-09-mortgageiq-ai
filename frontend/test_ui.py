@@ -22,7 +22,7 @@ def fake_request(self, method, path, payload=None):
         return {"monthly_principal_interest": 1498.88, "total_interest": 289595.47,
                 "note": "Illustrative calculation only."}
     if path == "/knowledge/stats":
-        return {"documents": 6, "chunks": 18, "model": "mock"}
+        return {"documents": 10, "chunks": 22, "model": "mock"}
     raise AssertionError(path)
 
 def test_login_and_six_workspace_pages():
