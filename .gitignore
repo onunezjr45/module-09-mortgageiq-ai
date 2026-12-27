@@ -9,3 +9,5 @@ data/
 *.sqlite*
 *.db
 *.zip
+venv/
+chroma_data/
